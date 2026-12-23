@@ -43,6 +43,7 @@ defmodule Mix.Tasks.Alaypz.PurgeBots do
         {s, p}
       end)
 
-    Mix.shell().info("purged #{scores} flagged scores and #{players} banned players.")
+    require Logger
+    Logger.info("purged #{scores} flagged scores and #{players} banned players.")
   end
 end
