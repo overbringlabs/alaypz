@@ -3,7 +3,9 @@ defmodule Mix.Tasks.Alaypz.PurgeBots do
 
   @moduledoc """
   Prunes the database of automated play: every `scores` row with
-  `bot = true` and every `players` row with `banned_at` set is deleted.
+  `bot = true` — plus every row of a banned player, since a condemned
+  account's games go together — and every `players` row with
+  `banned_at` set is deleted.
 
   Refuses to run without `--yes` — this is irreversible on production,
   so the operator confirms explicitly:
@@ -29,9 +31,14 @@ defmodule Mix.Tasks.Alaypz.PurgeBots do
       """)
     end
 
-    {scores, players} =
+    {:ok, {scores, players}} =
       Repo.transaction(fn ->
-        {s, _} = Repo.delete_all(from(s in Score, where: s.bot == true))
+        banned_ids = from(p in Player, where: not is_nil(p.banned_at), select: p.id)
+
+        # A banned player's scores go with them — including rows the
+        # per-game detector passed but the account sweep did not flag.
+        # Deleting the player first would trip the FK constraint.
+        {s, _} = Repo.delete_all(from(s in Score, where: s.bot == true or s.player_id in subquery(banned_ids)))
         {p, _} = Repo.delete_all(from(p in Player, where: not is_nil(p.banned_at)))
         {s, p}
       end)
