@@ -65,10 +65,18 @@ defmodule Alaypz.Games.Game do
       # number of gravity ticks done so far (it landed after that many ticks).
       state = %{state | inputs: state.inputs ++ [{state.tick, action}]}
 
-      if Game.playing?(game) do
-        {:noreply, broadcast(%{state | game: game})}
-      else
-        {:noreply, end_game(%{state | game: game}, :finished)}
+      cond do
+        # Mid-game detector: once the game is long enough to judge, a
+        # condemned input log ends the run now — the score is persisted
+        # flagged, the player is barred, and the client sees the overlay.
+        bot_verdict?(state) ->
+          {:noreply, ban_game(state)}
+
+        Game.playing?(game) ->
+          {:noreply, broadcast(%{state | game: game})}
+
+        true ->
+          {:noreply, end_game(%{state | game: game}, :finished)}
       end
     end
   end
@@ -174,15 +182,64 @@ defmodule Alaypz.Games.Game do
     broadcast(state)
   end
 
-  defp persist(%{
-         status: reason,
-         player_id: player_id,
-         game: game,
-         seed: seed,
-         tick: tick,
-         inputs: inputs
-       }) do
-    end_reason = if(reason == :interrupted, do: "interrupted", else: "finished")
+  # The mid-game detector runs from 40 pieces on (the same floor the
+  # after-the-fact path uses) and only on inputs that changed state.
+  defp bot_verdict?(%{status: :playing} = state) do
+    length(state.inputs) >= 120 and
+      match?(
+        {:bot, _},
+        Alaypz.AntiCheat.mid_game_verdict(%{
+          seed: state.seed,
+          ticks: state.tick,
+          inputs: state.inputs
+        })
+      )
+  end
+
+  # Condemned mid-game: persist the run flagged, bar the player, and push
+  # the "git gud" overlay to the client through the game topic.
+  defp ban_game(state) do
+    state = %{state | status: :banned}
+    persist(state, bot?: true)
+
+    player = Alaypz.Repo.get(Alaypz.Players.Player, state.player_id)
+
+    if player && is_nil(player.banned_at) do
+      Alaypz.Repo.update!(
+        Ecto.Changeset.change(player,
+          banned_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+        )
+      )
+    end
+
+    Phoenix.PubSub.broadcast(Alaypz.PubSub, "game:#{state.name}", %{
+      type: :banned,
+      status: :banned
+    })
+
+    broadcast(state)
+    state
+  end
+
+  defp persist(
+         %{
+           status: reason,
+           player_id: player_id,
+           game: game,
+           seed: seed,
+           tick: tick,
+           inputs: inputs
+         },
+         opts \\ []
+       ) do
+    bot? = Keyword.get(opts, :bot?, false)
+
+    end_reason =
+      cond do
+        reason == :interrupted -> "interrupted"
+        bot? -> "banned"
+        true -> "finished"
+      end
 
     # Replay = the deterministic seed + every applied input stamped with the
     # gravity-tick count it landed after. String keys: `:map` round-trips
@@ -201,7 +258,8 @@ defmodule Alaypz.Games.Game do
            end_reason: end_reason,
            board: Alaypz.Scores.encode_board(game.board),
            seed: seed,
-           replay: replay
+           replay: replay,
+           bot: bot?
          }) do
       {:ok, _score} ->
         :ok

@@ -138,11 +138,18 @@ defmodule AlaypzWeb.PlayLive do
     {:noreply, socket}
   end
 
+  # The detector condemned the run mid-game: the "git gud" overlay takes
+  # the screen (see the `banned` block in the template).
+  @impl true
+  def handle_info(%{type: :banned}, socket) do
+    {:noreply, assign(socket, :game_status, :banned)}
+  end
+
   # --- internals ---------------------------------------------------------
 
   # Terminal states: on the game screen the claim form (Start = restart)
   # comes back so a finished/interrupted game has a way forward.
-  defp game_over?(status), do: status in [:finished, :interrupted]
+  defp game_over?(status), do: status in [:finished, :interrupted, :banned]
 
   # Inputs only reach the view's own game; the game process enforces the
   # same owner gate against the caller pid.

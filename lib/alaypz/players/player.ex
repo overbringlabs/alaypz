@@ -11,6 +11,7 @@ defmodule Alaypz.Players.Player do
     field :name_key, :string
     field :secret_salt, :binary
     field :secret_hash, :binary
+    field :banned_at, :naive_datetime
 
     has_many :scores, Score
 

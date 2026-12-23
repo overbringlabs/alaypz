@@ -123,6 +123,9 @@ defmodule AlaypzWeb.ScoreCard do
   defp end_class("finished"),
     do: "border-violet-400/40 bg-violet-400/10 text-violet-700 dark:text-violet-300"
 
+  defp end_class("banned"),
+    do: "border-error/50 bg-error/10 text-error"
+
   defp end_class(_), do: "border-rose-400/40 bg-rose-400/10 text-rose-700 dark:text-rose-300"
 
   defp format_date(nil), do: ""

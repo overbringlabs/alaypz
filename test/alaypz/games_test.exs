@@ -5,7 +5,7 @@ defmodule Alaypz.GamesTest do
   use Alaypz.DataCase
   @moduletag :repo_sandbox
 
-  alias Alaypz.{Games, Players}
+  alias Alaypz.{Games, Players, Scores}
 
   setup do
     name = "GT-" <> Integer.to_string(System.unique_integer([:positive]))
@@ -143,6 +143,83 @@ defmodule Alaypz.GamesTest do
 
     assert %{end_reason: "finished", board: board} = hd(Alaypz.Scores.list_for_player(player))
     assert String.length(board) == 200
+  end
+
+  test "a solver-shaped run is banned mid-game, persisted flagged, and the player is barred", %{
+    player: player
+  } do
+    start_allowed(player, 7)
+    Games.subscribe_game(player)
+    drain_game("init")
+
+    # A real solver's run: every piece placed inside one gravity tick,
+    # no soft drops — the detector's signature. The solver keeps the
+    # board alive past the 40-piece floor, so the ban fires mid-game.
+    Enum.reduce_while(1..70, :playing, fn _n, _status ->
+      state = Games.state(player)
+
+      cond do
+        state.status != :playing ->
+          {:halt, nil}
+
+        true ->
+          case Alaypz.TestSolver.plan(state.game) do
+            nil ->
+              {:halt, nil}
+
+            {rot, dx, _, _} ->
+              {cx, _} = state.game.pos
+              target = cx + dx
+              dir = if target >= cx, do: :right, else: :left
+
+              for _ <- 1..max(rot, 1), do: Games.input(player, :cw)
+              for _ <- 1..max(abs(target - cx), 1), do: Games.input(player, dir)
+              Games.input(player, :hard)
+          end
+
+          Process.sleep(30)
+          {:cont, nil}
+      end
+    end)
+
+    assert_receive %{type: :banned}, 2000
+    assert Games.state(player).status == :banned
+
+    # The condemned run is persisted flagged…
+    import Ecto.Query
+    [score] = Alaypz.Repo.all(from(s in Alaypz.Scores.Score, where: s.player_id == ^player.id))
+    assert score.bot == true
+    assert score.end_reason == "banned"
+
+    # …pruned from the player page and the leaderboard…
+    assert Scores.list_for_player(player) == []
+    refute Enum.any?(Scores.list_top(50), &(&1.id == score.id))
+
+    # …and on the wall of shame.
+    assert hd(Scores.list_flagged()).id == score.id
+
+    # The player is barred.
+    assert %{banned_at: %NaiveDateTime{}} = Players.get_by_name(player.name)
+  end
+
+  test "a human-shaped run is never banned", %{player: player} do
+    start_allowed(player, 7)
+    Games.subscribe_game(player)
+    drain_game("init")
+
+    # Inputs spread across ticks with soft drops: human signature.
+    for _ <- 0..59 do
+      Games.input(player, :left)
+      Games.input(player, :soft)
+      Games.input(player, :hard)
+    end
+
+    status = Games.state(player).status
+    assert status in [:playing, :finished]
+
+    score = hd(Alaypz.Scores.list_for_player(player))
+    assert score.bot == false
+    assert Players.get_by_name(player.name).banned_at == nil
   end
 
   test "owner disconnect interrupts after the grace window", %{player: player} do

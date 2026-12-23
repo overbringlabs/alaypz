@@ -9,8 +9,14 @@ defmodule Alaypz.Scores do
   alias Alaypz.Repo
   alias Alaypz.Scores.Score
 
+  @doc """
+  The leaderboard: finished or interrupted games, bot-flagged rows excluded
+  (a flagged game never appears here or on the player page — the wall of
+  shame is where it lives).
+  """
   def list_top(limit \\ 10) do
     from(s in Score,
+      where: s.bot == false,
       order_by: [desc: s.score, desc: s.inserted_at],
       limit: ^limit,
       preload: :player
@@ -18,9 +24,51 @@ defmodule Alaypz.Scores do
     |> Repo.all()
   end
 
+  @doc "Games flagged as bot-played, newest first, with the player."
+  def list_flagged do
+    from(s in Score,
+      where: s.bot == true,
+      order_by: [desc: s.inserted_at],
+      preload: :player
+    )
+    |> Repo.all()
+  end
+
+  @doc """
+  Flags every game of `player` whose recording the detector condemns, and
+  stamps the player with `banned_at` (idempotent — re-running never
+  double-bans). Returns the number of newly flagged games.
+  """
+  def flag_bots(player) do
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    ids =
+      player
+      |> list_for_player()
+      |> Enum.filter(&match?({:bot, _}, Alaypz.AntiCheat.verdict(&1.replay)))
+      |> Enum.map(& &1.id)
+
+    case ids do
+      [] ->
+        0
+
+      ids ->
+        {n, _} =
+          Repo.update_all(from(s in Score, where: s.id in ^ids),
+            set: [bot: true, updated_at: now]
+          )
+
+        if is_nil(player.banned_at) do
+          Repo.update!(Ecto.Changeset.change(player, banned_at: now))
+        end
+
+        n
+    end
+  end
+
   def list_for_player(player) do
     from(s in Score,
-      where: s.player_id == ^player.id,
+      where: s.player_id == ^player.id and s.bot == false,
       order_by: [desc: s.score],
       preload: :player
     )

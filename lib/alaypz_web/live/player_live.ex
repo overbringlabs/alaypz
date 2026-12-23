@@ -20,7 +20,12 @@ defmodule AlaypzWeb.PlayerLive do
         nil ->
           assign(socket, player: nil, name: name, results: [])
 
-        %Player{} ->
+        %Player{} = player ->
+          # Opening the page runs the after-the-fact detector over the
+          # player's games: condemned ones go to the wall of shame and off
+          # the leaderboard; the page then shows the rest.
+          Scores.flag_bots(player)
+
           assign(socket, player: player, name: name, results: Scores.list_for_player(player))
       end
 

@@ -39,6 +39,25 @@
             />
           </div>
 
+          <%!-- Condemned mid-game: nothing but the verdict. --%>
+          <%= if @game_status == :banned do %>
+            <div
+              id="git-gud-overlay"
+              class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-base-100/95 backdrop-blur-sm"
+            >
+              <p class="font-display text-5xl font-black tracking-tight text-error sm:text-7xl">
+                GIT GUD
+              </p>
+              <p class="text-sm text-base-content/60">
+                that run was not human — the score is off the leaderboard
+                and the name is on the
+                <.link navigate={~p"/shame"} class="text-error transition hover:text-error/80">
+                  wall of shame
+                </.link>
+              </p>
+            </div>
+          <% end %>
+
           <%!-- the board IS the touch surface: swipe to move, flick down
                to hard-drop, flick up to rotate, press-and-hold to hold
                (the .AlaypzKeys hook). Desktop keeps the kbd legend

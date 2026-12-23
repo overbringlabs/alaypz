@@ -116,6 +116,25 @@ defmodule AlaypzWeb.PlayLiveTest do
     assert_receive %{type: :game, payload: %{piece: %{pos: {2, _y}}}}, 500
   end
 
+  test "a condemned run shows the git-gud overlay", %{conn: conn} do
+    {:ok, player, _secret} = Players.claim_name("gud-play")
+    on_exit(fn -> Games.stop(player) end)
+    Games.start_game(player, 42)
+    Games.attach(player, self())
+
+    {:ok, view, _html} = live(conn, "/play")
+    set_name(view, "gud-play")
+    submit_form(view)
+    render_click(element(view, "#start-button"))
+
+    # The ban broadcast reaches the view: the overlay takes the screen.
+    send(view.pid, %{type: :banned, status: :banned})
+    # Give the view a beat to process the broadcast, then render.
+    _ = render(view)
+    assert has_element?(view, "#git-gud-overlay", "GIT GUD")
+    assert has_element?(view, ~s|a[href="/shame"]|)
+  end
+
   test "an unknown key from a tampered client is ignored, not a crash" do
     {:ok, player, _secret} = Players.claim_name("tamper-play")
     on_exit(fn -> Games.stop(player) end)

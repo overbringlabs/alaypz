@@ -23,6 +23,7 @@ defmodule AlaypzWeb.Router do
     live "/replay/:id", ReplayLive
     live "/play", PlayLive
     live "/why", HistoryLive
+    live "/shame", ShameLive
 
     # Declared last under /u/: unknown names (and unknown /u/ paths) render
     # the not-found state.

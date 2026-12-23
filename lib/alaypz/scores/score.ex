@@ -15,16 +15,17 @@ defmodule Alaypz.Scores.Score do
     field :board, :string
     field :seed, :integer
     field :replay, :map
+    field :bot, :boolean, default: false
 
     timestamps(datetime: {:inserted_at, type: :naive_datetime})
   end
 
-  @end_reasons ~w(finished interrupted)
+  @end_reasons ~w(finished interrupted banned)
 
   @doc false
   def changeset(score, attrs) do
     score
-    |> cast(attrs, [:player_id, :score, :lines, :level, :end_reason, :board, :seed, :replay])
+    |> cast(attrs, [:player_id, :score, :lines, :level, :end_reason, :board, :seed, :replay, :bot])
     |> validate_required([:player_id, :score, :lines, :level, :end_reason, :board])
     |> validate_number(:score, greater_than_or_equal_to: 0)
     |> validate_number(:lines, greater_than_or_equal_to: 0)

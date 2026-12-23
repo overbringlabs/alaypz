@@ -58,6 +58,12 @@ defmodule AlaypzWeb.Layouts do
             Leaderboard
           </a>
           <a
+            href="/shame"
+            class="rounded px-0.5 text-base-content/70 transition hover:text-cyan-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50"
+          >
+            Shame
+          </a>
+          <a
             href="https://github.com/overbringlabs/alaypz"
             target="_blank"
             rel="noopener"

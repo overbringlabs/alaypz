@@ -101,6 +101,52 @@ defmodule Alaypz.ScoresTest do
     assert Enum.map(a_games, & &1.score) == [120, 100, 80, 60, 40, 20]
   end
 
+  test "flag_bots condemns solver-shaped games, prunes them, and bans the player" do
+    {:ok, bot, _} = Players.claim_name("Flag-Bot-Run")
+    {:ok, human, _} = Players.claim_name("Flag-Human-Run")
+
+    solver_inputs =
+      for t <- 0..59, reduce: [] do
+        acc -> acc ++ [[t, "cw"], [t, "cw"], [t, "hard"]]
+      end
+
+    human_inputs =
+      for i <- 0..59, reduce: [] do
+        acc ->
+          acc ++ [[4 * i, "left"], [4 * i + 1, "left"], [4 * i + 2, "soft"], [4 * i + 3, "hard"]]
+      end
+
+    for {player, inputs, score} <- [{bot, solver_inputs, 900}, {human, human_inputs, 800}] do
+      assert {:ok, _} =
+               Scores.record(%{
+                 player_id: player.id,
+                 score: score,
+                 lines: 10,
+                 level: 1,
+                 end_reason: "finished",
+                 board: String.duplicate(".", 200),
+                 seed: 1,
+                 replay: %{"seed" => 1, "ticks" => 300, "inputs" => inputs}
+               })
+    end
+
+    # The leaderboard only ever showed clean rows to begin with; after
+    # judging, the condemned run is flagged, pruned from the player page
+    # and the leaderboard, and the player is barred.
+    assert Scores.flag_bots(Players.get_by_name("Flag-Bot-Run")) == 1
+    assert Scores.flag_bots(Players.get_by_name("Flag-Human-Run")) == 0
+
+    assert Scores.list_for_player(Players.get_by_name("Flag-Bot-Run")) == []
+    refute Enum.any?(Scores.list_top(50), &(&1.score == 900))
+    assert Enum.any?(Scores.list_top(50), &(&1.score == 800))
+    assert [%{score: 900}] = Scores.list_flagged()
+    assert Players.get_by_name("Flag-Bot-Run").banned_at != nil
+    assert Players.get_by_name("Flag-Human-Run").banned_at == nil
+
+    # Idempotent: re-judging flags nothing new.
+    assert Scores.flag_bots(Players.get_by_name("Flag-Bot-Run")) == 0
+  end
+
   test "record stores the final state for later drawing" do
     {:ok, player, _} = Players.claim_name("Draw-A-Run")
 
