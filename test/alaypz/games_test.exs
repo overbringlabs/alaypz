@@ -172,8 +172,8 @@ defmodule Alaypz.GamesTest do
               target = cx + dx
               dir = if target >= cx, do: :right, else: :left
 
-              for _ <- 1..max(rot, 1), do: Games.input(player, :cw)
-              for _ <- 1..max(abs(target - cx), 1), do: Games.input(player, dir)
+              for _ <- 1..rot, rot > 0, do: Games.input(player, :cw)
+              for _ <- 1..abs(target - cx), abs(target - cx) > 0, do: Games.input(player, dir)
               Games.input(player, :hard)
           end
 

@@ -63,20 +63,20 @@ defmodule Alaypz.Games.Game do
     else
       # Replay recording: an input that changed state is remembered at the
       # number of gravity ticks done so far (it landed after that many ticks).
-      state = %{state | inputs: state.inputs ++ [{state.tick, action}]}
+      state = %{state | inputs: state.inputs ++ [{state.tick, action}], game: game}
 
       cond do
         # Mid-game detector: once the game is long enough to judge, a
-        # condemned input log ends the run now — the score is persisted
-        # flagged, the player is barred, and the client sees the overlay.
+        # condemned input log ends the run now — the final input is
+        # recorded first so the persisted score matches the replay.
         bot_verdict?(state) ->
           {:noreply, ban_game(state)}
 
-        Game.playing?(game) ->
-          {:noreply, broadcast(%{state | game: game})}
+        Game.playing?(state.game) ->
+          {:noreply, broadcast(state)}
 
         true ->
-          {:noreply, end_game(%{state | game: game}, :finished)}
+          {:noreply, end_game(state, :finished)}
       end
     end
   end

@@ -35,18 +35,31 @@ defmodule Alaypz.Scores do
   end
 
   @doc """
-  Flags every game of `player` whose recording the detector condemns, and
-  stamps the player with `banned_at` (idempotent — re-running never
-  double-bans). Returns the number of newly flagged games.
+  Flags every game of `player` when the detector condemns any judged game
+  (account-level: one condemned run taints the whole account, including
+  big unjudged runs), and stamps the player with `banned_at` (idempotent —
+  re-running never double-bans). Returns the number of newly flagged games.
   """
   def flag_bots(player) do
     now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
 
-    ids =
+    condemned =
       player
       |> list_for_player()
       |> Enum.filter(&match?({:bot, _}, Alaypz.AntiCheat.verdict(&1.replay)))
-      |> Enum.map(& &1.id)
+
+    # A bot that is condemned on ANY judged game takes the whole account
+    # down — including its unjudged runs (a solver's big games fall under
+    # the 40-piece floor and per-game legs alone would let them pass).
+    ids =
+      if condemned == [] do
+        []
+      else
+        player
+        |> list_for_player()
+        |> Enum.reject(& &1.bot)
+        |> Enum.map(& &1.id)
+      end
 
     case ids do
       [] ->

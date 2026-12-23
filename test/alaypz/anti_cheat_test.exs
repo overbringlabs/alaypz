@@ -26,6 +26,26 @@ defmodule Alaypz.AntiCheatTest do
     end
   end
 
+  # A FAST-but-human profile: inputs spread over ~1.2 ticks (fast player),
+  # every piece in one tick, but soft drops pace the descent. The nearest
+  # human to the detector's line — production Hasufel measures span 1.18 /
+  # same-tick 0.25 / soft 0.48; this must stay human.
+  defp fast_human_inputs(n) do
+    for i <- 0..(n - 1), reduce: [] do
+      acc ->
+        t = 6 * i
+        acc ++ [[t, "left"], [t + 1, "left"], [t + 2, "soft"], [t + 3, "soft"], [t + 4, "hard"]]
+    end
+  end
+
+  test "a fast human is never accused" do
+    replay = %{"seed" => 1, "ticks" => 400, "inputs" => fast_human_inputs(60)}
+    assert {:human, m} = AntiCheat.verdict(replay)
+    assert m.pieces == 60
+    assert m.span_mean > 0
+    assert m.soft_share > 0
+  end
+
   test "flags a solver-shaped stream" do
     replay = %{"seed" => 1, "ticks" => 200, "inputs" => bot_inputs(60)}
     assert {:bot, m} = AntiCheat.verdict(replay)

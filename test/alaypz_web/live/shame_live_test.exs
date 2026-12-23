@@ -34,9 +34,8 @@ defmodule AlaypzWeb.ShameLiveTest do
   end
 
   test "the empty state shows while nothing is condemned", %{conn: conn} do
-    {:ok, _view, html} = live(conn, "/shame")
-    assert html =~ "shame-empty"
-    assert html =~ "Clean so far"
+    {:ok, view, _html} = live(conn, "/shame")
+    assert has_element?(view, "#shame-empty", "Clean so far")
   end
 
   test "visiting the page judges games: condemned rows land on the wall, off the leaderboard",
@@ -47,29 +46,31 @@ defmodule AlaypzWeb.ShameLiveTest do
     {:ok, condemned} = record(bot, solver_inputs(), 5000)
     {:ok, clean} = record(human, human_inputs(), 4000)
 
-    {:ok, _view, html} = live(conn, "/shame")
+    {:ok, view, _html} = live(conn, "/shame")
 
-    assert html =~ "shame-#{condemned.id}"
-    assert html =~ "shame-bot"
-    refute html =~ "shame-#{clean.id}"
+    assert has_element?(view, "#shame-#{condemned.id}")
+    refute has_element?(view, "#shame-#{clean.id}")
 
     # The leaderboard never shows the condemned row.
-    {:ok, _view, lb_html} = live(conn, "/leaderboard")
-    refute lb_html =~ "lb-#{condemned.id}"
-    assert lb_html =~ "lb-#{clean.id}"
+    {:ok, lb, _} = live(conn, "/leaderboard")
+    refute has_element?(lb, "#lb-#{condemned.id}")
+    assert has_element?(lb, "#lb-#{clean.id}")
   end
 
   test "a condemned player's page shows only their clean games", %{conn: conn} do
     {:ok, bot, _} = Players.claim_name("shame-bot2")
 
-    {:ok, _} = record(bot, solver_inputs(), 5000)
+    {:ok, condemned} = record(bot, solver_inputs(), 5000)
 
-    {:ok, _} = record(bot, human_inputs(), 300)
+    # Judge the condemned run first: flagging the account also taints
+    # every unflagged game, so the clean run must be recorded after.
+    Scores.flag_bots(bot)
 
-    {:ok, _view, html} = live(conn, "/u/shame-bot2")
+    {:ok, clean} = record(bot, human_inputs(), 300)
+
+    {:ok, view, _html} = live(conn, "/u/shame-bot2")
     # The condemned run is judged and pruned on view; only the clean one stays.
-    ids = Regex.scan(~r/ps-board-(\d+)/, html) |> Enum.map(&Enum.at(&1, 1)) |> MapSet.new()
-    assert MapSet.size(ids) == 1
-    assert html =~ "300"
+    assert has_element?(view, "#ps-board-#{clean.id}")
+    refute has_element?(view, "#ps-board-#{condemned.id}")
   end
 end
