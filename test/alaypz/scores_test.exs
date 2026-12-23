@@ -147,6 +147,52 @@ defmodule Alaypz.ScoresTest do
     assert Scores.flag_bots(Players.get_by_name("Flag-Bot-Run")) == 0
   end
 
+  test "flag_bots sweeps the whole account when any game is condemned" do
+    {:ok, bot, _} = Players.claim_name("Flag-Sweep-Run")
+
+    solver_inputs =
+      for t <- 0..59, reduce: [] do
+        acc -> acc ++ [[t, "cw"], [t, "cw"], [t, "hard"]]
+      end
+
+    human_inputs =
+      for i <- 0..59, reduce: [] do
+        acc ->
+          acc ++ [[4 * i, "left"], [4 * i + 1, "left"], [4 * i + 2, "soft"], [4 * i + 3, "hard"]]
+      end
+
+    # Three condemned runs plus one human-looking run (under the floor?
+    # no — 60 pieces, human-shaped): the sweep must taint ALL of them,
+    # including the run the per-game detector alone would pass.
+    for {inputs, score} <- [
+          {solver_inputs, 900},
+          {solver_inputs, 850},
+          {solver_inputs, 800},
+          {human_inputs, 750}
+        ] do
+      assert {:ok, _} =
+               Scores.record(%{
+                 player_id: bot.id,
+                 score: score,
+                 lines: 10,
+                 level: 1,
+                 end_reason: "finished",
+                 board: String.duplicate(".", 200),
+                 seed: 1,
+                 replay: %{"seed" => 1, "ticks" => 300, "inputs" => inputs}
+               })
+    end
+
+    # One condemned game condemns the account: every unflagged game goes.
+    assert Scores.flag_bots(bot) == 4
+    assert Scores.list_for_player(bot) == []
+    assert length(Scores.list_flagged()) == 4
+    assert Players.get_by_name("Flag-Sweep-Run").banned_at != nil
+
+    # Idempotent: the sweep re-runs without re-flagging.
+    assert Scores.flag_bots(bot) == 0
+  end
+
   test "record stores the final state for later drawing" do
     {:ok, player, _} = Players.claim_name("Draw-A-Run")
 

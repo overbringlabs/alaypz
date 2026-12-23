@@ -26,23 +26,39 @@ defmodule Alaypz.AntiCheatTest do
     end
   end
 
-  # A FAST-but-human profile: inputs spread over ~1.2 ticks (fast player),
-  # every piece in one tick, but soft drops pace the descent. The nearest
-  # human to the detector's line — production Hasufel measures span 1.18 /
-  # same-tick 0.25 / soft 0.48; this must stay human.
-  defp fast_human_inputs(n) do
-    for i <- 0..(n - 1), reduce: [] do
-      acc ->
-        t = 6 * i
-        acc ++ [[t, "left"], [t + 1, "left"], [t + 2, "soft"], [t + 3, "soft"], [t + 4, "hard"]]
-    end
+  # The near-line human: fast player, whole move sequences inside one
+  # tick, but soft drops pace the descent. 29 pieces fully inside a tick
+  # (span 0) + 38 pieces spanning 2 ticks (66..101, 76..111, ...) + 6
+  # soft-drop pieces (3/tick):
+  #   span_mean ~1.04 (line 1.0), same_tick ~0.40 (line 0.5), soft
+  #   ~0.03 (line 0.05) — every leg passes on the human side of its
+  #   threshold, the way production Hasufel measured (soft 0.03). This
+  #   pins the thin 1.04-vs-1.0 margin: a span regression would flip it.
+  defp near_line_human_inputs do
+    soft_inputs =
+      for t <- 0..5, reduce: [] do
+        acc -> acc ++ [[t, "left"], [t + 2, "soft"], [t + 2, "hard"]]
+      end
+
+    fast_inputs =
+      for t <- 0..28, reduce: [] do
+        acc -> acc ++ [[t, "cw"], [t, "hard"]]
+      end
+
+    mid_inputs =
+      for t <- 66..103, reduce: [] do
+        acc -> acc ++ [[t, "cw"], [t + 2, "hard"]]
+      end
+
+    soft_inputs ++ fast_inputs ++ mid_inputs
   end
 
-  test "a fast human is never accused" do
-    replay = %{"seed" => 1, "ticks" => 400, "inputs" => fast_human_inputs(60)}
+  test "a near-line fast human is never accused" do
+    replay = %{"seed" => 1, "ticks" => 400, "inputs" => near_line_human_inputs()}
     assert {:human, m} = AntiCheat.verdict(replay)
-    assert m.pieces == 60
-    assert m.span_mean > 0
+    assert m.pieces == 73
+    assert m.span_mean > 1.0
+    assert m.same_tick_share < 0.5
     assert m.soft_share > 0
   end
 
